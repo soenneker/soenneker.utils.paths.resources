@@ -46,8 +46,8 @@
 
     <ItemGroup>
         <PackageReference Include="Soenneker.Atomics.Strings" Version="11.0.38" />
-        <PackageReference Include="Soenneker.Utils.Directory" Version="11.0.997" />
-        <PackageReference Include="Soenneker.Utils.Runtime" Version="11.0.1189" />
+        <PackageReference Include="Soenneker.Utils.Directory" Version="11.0.999" />
+        <PackageReference Include="Soenneker.Utils.Runtime" Version="11.0.1192" />
     </ItemGroup>
     <ItemGroup>
     </ItemGroup>
