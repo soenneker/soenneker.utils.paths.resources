@@ -46,10 +46,7 @@ public sealed class ResourcesPathUtil : IResourcesPathUtil
 
     public async ValueTask<string> GetResourceFilePath(string fileName, CancellationToken cancellationToken = default)
     {
-        string resourcesPath = await Get(cancellationToken)
-            .NoSync();
-
-        string root = System.IO.Path.GetFullPath(resourcesPath);
+        string root = await Get(cancellationToken).NoSync();
         string candidate = System.IO.Path.GetFullPath(fileName, root);
         bool rootEndsInSeparator = System.IO.Path.EndsInDirectorySeparator(root);
         StringComparison comparison = RuntimeUtil.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
@@ -63,23 +60,21 @@ public sealed class ResourcesPathUtil : IResourcesPathUtil
 
     private async ValueTask<string> Resolve(CancellationToken cancellationToken)
     {
-        string baseDir = AppContext.BaseDirectory;
-        string baseResources = System.IO.Path.Combine(baseDir, _resourcesFolderName);
-        string cwd = System.IO.Directory.GetCurrentDirectory();
-
         // 1) Explicit override
         string? overrideDir = Environment.GetEnvironmentVariable(_overrideEnv);
         if (overrideDir.HasContent() && await _directoryUtil.Exists(overrideDir, cancellationToken)
                                                             .NoSync())
             return NormalizeOnce(overrideDir);
 
-        // 2) Build output (common case)
+        // Every resolved resource root is absolute, including the last-resort fallback.
+        string baseResources = System.IO.Path.GetFullPath(System.IO.Path.Combine(AppContext.BaseDirectory, _resourcesFolderName));
         if (await _directoryUtil.Exists(baseResources, cancellationToken)
                                 .NoSync())
             return baseResources;
 
         // 3) Azure Functions/App Service
-        if (RuntimeUtil.IsAzureFunction || RuntimeUtil.IsAzureAppService)
+        bool azure = RuntimeUtil.IsAzureFunction || RuntimeUtil.IsAzureAppService;
+        if (azure)
         {
             string? home = Environment.GetEnvironmentVariable("HOME");
             if (home.HasContent())
@@ -87,71 +82,49 @@ public sealed class ResourcesPathUtil : IResourcesPathUtil
                 string azureResources = System.IO.Path.Combine(home, "site", "wwwroot", _resourcesFolderName);
                 if (await _directoryUtil.Exists(azureResources, cancellationToken)
                                         .NoSync())
-                    return azureResources;
+                    return NormalizeOnce(azureResources);
             }
         }
 
-        // 4) GitHub Actions
+        string cwd = System.IO.Directory.GetCurrentDirectory();
+        string? workspaceRoot = null;
         if (RuntimeUtil.IsGitHubAction)
         {
             string? workspace = Environment.GetEnvironmentVariable("GITHUB_WORKSPACE");
-
-            string? boundRoot = null;
-            if (workspace.HasContent() && await _directoryUtil.Exists(workspace, cancellationToken)
-                                                              .NoSync())
-                boundRoot = NormalizeOnce(workspace);
-
-            string? foundInActions = await FindUpForDirectory(cwd, _resourcesFolderName, boundRoot, cancellationToken)
-                .NoSync();
-            if (foundInActions is not null)
-                return foundInActions;
-
-            if (boundRoot is not null)
-            {
-                string repoResources = System.IO.Path.Combine(boundRoot, _resourcesFolderName);
-                if (await _directoryUtil.Exists(repoResources, cancellationToken)
-                                        .NoSync())
-                    return repoResources;
-            }
+            if (workspace.HasContent() && await _directoryUtil.Exists(workspace, cancellationToken).NoSync())
+                workspaceRoot = NormalizeOnce(workspace);
         }
 
-        // 5) Generic containers (no redundant baseResources check)
-        if (await RuntimeUtil.IsContainer(cancellationToken)
-                             .NoSync())
+        // Walk the entire ancestor chain once. An ancestor workspace is checked in order.
+        string? found = await FindUpForDirectory(cwd, _resourcesFolderName, cancellationToken).NoSync();
+        if (found is not null)
+            return found;
+
+        if (workspaceRoot is not null)
         {
-            // already checked baseResources above; if containers have another convention, add it here.
+            string repoResources = System.IO.Path.Combine(workspaceRoot, _resourcesFolderName);
+            if (await _directoryUtil.Exists(repoResources, cancellationToken).NoSync())
+                return repoResources;
         }
 
-        // 6) Generic dev/test
-        {
-            string? found = await FindUpForDirectory(cwd, _resourcesFolderName, stopAtInclusive: null, cancellationToken)
-                .NoSync();
-            if (found is not null)
-                return found;
-        }
-
-        // 7) HOME/site/wwwroot/Resources (non-Azure)
+        if (!azure)
         {
             string? home = Environment.GetEnvironmentVariable("HOME");
             if (home.HasContent())
             {
                 string homeResources = System.IO.Path.Combine(home, "site", "wwwroot", _resourcesFolderName);
-                if (await _directoryUtil.Exists(homeResources, cancellationToken)
-                                        .NoSync())
-                    return homeResources;
+                if (await _directoryUtil.Exists(homeResources, cancellationToken).NoSync())
+                    return NormalizeOnce(homeResources);
             }
         }
 
-        // 8) Last resort
         return baseResources;
     }
 
-    private async ValueTask<string?> FindUpForDirectory(string startDir, string targetName, string? stopAtInclusive, CancellationToken cancellationToken)
+    private async ValueTask<string?> FindUpForDirectory(string startDir, string targetName, CancellationToken cancellationToken)
     {
         // Normalize once up front.
         string current = NormalizeOnce(startDir);
-
-        string? stop = stopAtInclusive is null ? null : NormalizeOnce(stopAtInclusive);
 
         while (true)
         {
@@ -160,9 +133,6 @@ public sealed class ResourcesPathUtil : IResourcesPathUtil
             if (await _directoryUtil.Exists(candidate, cancellationToken)
                                     .NoSync())
                 return candidate;
-
-            if (stop is not null && string.Equals(current, stop, StringComparison.OrdinalIgnoreCase))
-                return null;
 
             // GetDirectoryName is already "normalized enough" for upward traversal.
             string? parent = System.IO.Path.GetDirectoryName(current);

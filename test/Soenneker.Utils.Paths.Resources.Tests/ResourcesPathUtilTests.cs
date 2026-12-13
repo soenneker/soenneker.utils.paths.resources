@@ -10,8 +10,23 @@ public sealed class ResourcesPathUtilTests : HostedUnitTest
     }
 
     [Test]
-    public void Default()
+    public async System.Threading.Tasks.ValueTask Cached_root_resolves_nested_files_and_rejects_traversal(System.Threading.CancellationToken cancellationToken)
     {
+        var util = Resolve<Abstract.IResourcesPathUtil>(true);
+        string root = await util.Get(cancellationToken);
+        string nested = await util.GetResourceFilePath("nested/sample.txt", cancellationToken);
+        if (!System.IO.Path.IsPathFullyQualified(root) || nested != System.IO.Path.Combine(root, "nested", "sample.txt"))
+            throw new System.InvalidOperationException("Unexpected resource location.");
 
+        try
+        {
+            await util.GetResourceFilePath("../outside.txt", cancellationToken);
+        }
+        catch (System.InvalidOperationException)
+        {
+            return;
+        }
+
+        throw new System.InvalidOperationException("Path outside the resource root was accepted.");
     }
 }
