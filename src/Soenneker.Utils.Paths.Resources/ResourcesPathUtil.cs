@@ -20,6 +20,7 @@ public sealed class ResourcesPathUtil : IResourcesPathUtil
 
     private readonly IDirectoryUtil _directoryUtil;
     private readonly AtomicString _cached = new();
+    private string? _lastPath;
 
     public ResourcesPathUtil(IDirectoryUtil directoryUtil)
     {
@@ -44,16 +45,48 @@ public sealed class ResourcesPathUtil : IResourcesPathUtil
         return _cached.Get()!;
     }
 
-    public async ValueTask<string> GetResourceFilePath(string fileName, CancellationToken cancellationToken = default)
+    public ValueTask<string> GetResourceFilePath(string fileName, CancellationToken cancellationToken = default)
     {
-        string root = await Get(cancellationToken).NoSync();
-        string candidate = System.IO.Path.GetFullPath(fileName, root);
+        string? root = _cached.Get();
+        if (root is null)
+            return GetResourceFilePathSlow(fileName, cancellationToken);
+
+        try
+        {
+            return ValueTask.FromResult(ResolveFilePath(root, fileName));
+        }
+        catch (Exception ex)
+        {
+            return ValueTask.FromException<string>(ex);
+        }
+    }
+
+    private async ValueTask<string> GetResourceFilePathSlow(string fileName, CancellationToken cancellationToken)
+    {
+        string root = await GetSlow(cancellationToken).NoSync();
+        return ResolveFilePath(root, fileName);
+    }
+
+    private string ResolveFilePath(string root, string fileName)
+    {
         bool rootEndsInSeparator = System.IO.Path.EndsInDirectorySeparator(root);
+        int offset = root.Length + (rootEndsInSeparator ? 0 : 1);
+        string? previous = Volatile.Read(ref _lastPath);
+        if (previous != null && fileName != null && previous.Length - offset == fileName.Length &&
+            previous.AsSpan(offset).SequenceEqual(fileName))
+            return previous;
+
+        string candidate = System.IO.Path.GetFullPath(fileName!, root);
         StringComparison comparison = RuntimeUtil.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
         if (!candidate.StartsWith(root, comparison) ||
             (!rootEndsInSeparator && (candidate.Length <= root.Length || candidate[root.Length] != System.IO.Path.DirectorySeparatorChar)))
             throw new InvalidOperationException("The resource file path must remain inside the Resources directory");
+
+        // Only reuse exact normalized suffixes under the immutable root. Short names can expand differently over time.
+        if (candidate.Length <= 1024 && candidate.Length - offset == fileName!.Length &&
+            candidate.AsSpan(offset).SequenceEqual(fileName) && !candidate.Contains('~'))
+            Volatile.Write(ref _lastPath, candidate);
 
         return candidate;
     }

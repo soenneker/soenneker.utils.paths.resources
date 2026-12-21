@@ -18,6 +18,13 @@ public sealed class ResourcesPathUtilTests : HostedUnitTest
         if (!System.IO.Path.IsPathFullyQualified(root) || nested != System.IO.Path.Combine(root, "nested", "sample.txt"))
             throw new System.InvalidOperationException("Unexpected resource location.");
 
+        foreach (string name in new[] { "file.txt", "file.txt", "FILE.txt", "next.txt", "file.txt" })
+        {
+            string actual = await util.GetResourceFilePath(name, cancellationToken);
+            if (actual != System.IO.Path.Combine(root, name))
+                throw new System.InvalidOperationException("A different resource path was reused.");
+        }
+
         try
         {
             await util.GetResourceFilePath("../outside.txt", cancellationToken);
