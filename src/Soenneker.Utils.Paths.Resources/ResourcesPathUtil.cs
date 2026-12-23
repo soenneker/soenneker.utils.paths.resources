@@ -119,7 +119,7 @@ public sealed class ResourcesPathUtil : IResourcesPathUtil
             }
         }
 
-        string cwd = System.IO.Directory.GetCurrentDirectory();
+        string cwd = _directoryUtil.GetWorkingDirectory();
         string? workspaceRoot = null;
         if (RuntimeUtil.IsGitHubAction)
         {
