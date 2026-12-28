@@ -105,7 +105,14 @@ public sealed class ResourcesPathUtil : IResourcesPathUtil
                                 .NoSync())
             return baseResources;
 
-        // 3) Azure Functions/App Service
+        if (RuntimeUtil.GetFlyDataDirectory() is string flyData)
+        {
+            string flyResources = System.IO.Path.Combine(flyData, _resourcesFolderName);
+            if (await _directoryUtil.Exists(flyResources, cancellationToken).NoSync())
+                return flyResources;
+        }
+
+        // Azure Functions/App Service
         bool azure = RuntimeUtil.IsAzureFunction || RuntimeUtil.IsAzureAppService;
         if (azure)
         {

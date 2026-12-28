@@ -4,7 +4,7 @@
 [![](https://img.shields.io/github/actions/workflow/status/soenneker/soenneker.utils.paths.resources/codeql.yml?label=CodeQL&style=for-the-badge)](https://github.com/soenneker/soenneker.utils.paths.resources/actions/workflows/codeql.yml)
 
 # ![](https://user-images.githubusercontent.com/4441470/224455560-91ed3ee7-f510-4041-a8d2-3fc093025112.png) Soenneker.Utils.Paths.Resources
-Resolves an application's `Resources` directory across local, Azure, and GitHub Actions environments and safely constructs paths beneath it.
+Resolves an application's `Resources` directory across local, Fly.io, Azure, and GitHub Actions environments and safely constructs paths beneath it.
 
 ## Installation
 
@@ -40,11 +40,12 @@ The directory is resolved in this order:
 
 1. Existing directory from `RESOURCES_DIR`.
 2. `Resources` beside the running application's base directory.
-3. Azure `HOME/site/wwwroot/Resources` for Functions or App Service.
-4. A `Resources` directory found from the current directory within a GitHub Actions workspace, then `<GITHUB_WORKSPACE>/Resources`.
-5. A `Resources` directory found by walking upward from the current directory.
-6. `HOME/site/wwwroot/Resources` outside Azure.
-7. The application-base `Resources` path as a last resort, even when it does not exist.
+3. On Fly.io, `/app/App_Data/Resources`. Set `RESOURCES_DIR` for other volume paths.
+4. Azure `HOME/site/wwwroot/Resources` for Functions or App Service.
+5. A `Resources` directory found from the current directory within a GitHub Actions workspace, then `<GITHUB_WORKSPACE>/Resources`.
+6. A `Resources` directory found by walking upward from the current directory.
+7. `HOME/site/wwwroot/Resources` outside Azure.
+8. The application-base `Resources` path as a last resort, even when it does not exist.
 
 Resolution never creates the directory. The first result is cached by each utility instance, so
 changes to environment variables, the current directory, or the filesystem are not observed by
