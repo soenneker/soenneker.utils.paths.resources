@@ -3,6 +3,7 @@ using Soenneker.Extensions.String;
 using Soenneker.Extensions.ValueTask;
 using Soenneker.Utils.Directory.Abstract;
 using Soenneker.Utils.Paths.Resources.Abstract;
+using Soenneker.Utils.Paths.Data;
 using Soenneker.Utils.Runtime;
 using System;
 using System.Diagnostics.Contracts;
@@ -105,7 +106,7 @@ public sealed class ResourcesPathUtil : IResourcesPathUtil
                                 .NoSync())
             return baseResources;
 
-        if (RuntimeUtil.GetFlyDataDirectory() is string flyData)
+        if (DataPathResolver.GetFlyDataDirectory() is string flyData)
         {
             string flyResources = System.IO.Path.Combine(flyData, _resourcesFolderName);
             if (await _directoryUtil.Exists(flyResources, cancellationToken).NoSync())
